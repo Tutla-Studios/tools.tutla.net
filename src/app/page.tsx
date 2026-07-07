@@ -14,6 +14,7 @@ interface Message {
   avatar: string;
   color: string;
   seen: boolean;
+  seenText: string;
 }
 
 interface Contact {
@@ -26,9 +27,8 @@ interface Contact {
 /** Networks we can resolve a pfp for by username (keyless, via /api/pfp). */
 const PFP_PROVIDERS = [
   { value: "instagram", label: "Instagram" },
-  { value: "x", label: "X / Twitter" },
+  { value: "titter", label: "twitter" },
   { value: "github", label: "GitHub" },
-  { value: "telegram", label: "Telegram" },
   { value: "youtube", label: "YouTube" },
 ] as const;
 
@@ -45,8 +45,8 @@ function pfpUrl(provider: string, username: string): string {
 let nextId = 100;
 
 const DEFAULT_MESSAGES: Message[] = [
-  { id: 1, side: "them", text: "yo i like men fr", time: "10:30 AM", name: "grooter", avatar: "", color: "#ffffff", seen: false },
-  { id: 2, side: "me", text: "same gng", time: "10:31 AM", name: "You", avatar: "", color: "#ffffff", seen: true },
+  { id: 1, side: "them", text: "yo i like men fr", time: "10:30 AM", name: "grooter", avatar: "", color: "#ffffff", seen: false, seenText: "Seen" },
+  { id: 2, side: "me", text: "same gng", time: "10:31 AM", name: "You", avatar: "", color: "#ffffff", seen: true, seenText: "Seen" },
 ];
 
 /** Avatar picker: paste URL, upload a local file (no backend), or load by username. */
@@ -124,6 +124,8 @@ export default function Home() {
     active: true,
   });
   const [messages, setMessages] = useState<Message[]>(DEFAULT_MESSAGES);
+  const [showProfile, setShowProfile] = useState(true);
+  const [showTimestamps, setShowTimestamps] = useState(true);
 
   const [previewUrl, setPreviewUrl] = useState("");
   const [loading, setLoading] = useState(false);
@@ -144,6 +146,7 @@ export default function Home() {
         avatar: "",
         color: "#ffffff",
         seen: false,
+        seenText: "Seen",
       },
     ]);
 
@@ -166,7 +169,12 @@ export default function Home() {
       const res = await fetch("/api/render", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ platform, contact, messages }),
+        body: JSON.stringify({
+          platform,
+          contact,
+          messages,
+          options: { showProfile, showTimestamps },
+        }),
       });
       if (!res.ok) throw new Error(`Render failed (${res.status})`);
       const blob = await res.blob();
@@ -185,12 +193,12 @@ export default function Home() {
 
   return (
     <Panel className="min-h-screen bg-[#0d0d0f] text-white p-6">
-      <h1 className="text-2xl font-bold mb-1">Fake Message Generator</h1>
+      <h1 className="text-2xl font-bold mb-1">Fake Message Gen</h1>
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_420px] items-start">
         {/* ---------------- Editor ---------------- */}
         <div className="space-y-5">
           <div className="max-w-xs">
-            <label className="block text-xs uppercase tracking-wider text-white/40 mb-1">Platform</label>
+            <label className="block text-xs uppercase tracking-wider text-white/40 mb-1">shi ur using</label>
             <Select
               options={[
                 { value: "instagram", label: "Instagram" },
@@ -203,7 +211,7 @@ export default function Home() {
 
           {isIg && (
             <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4 space-y-3">
-              <h2 className="font-semibold text-sm">Contact / header</h2>
+              <h2 className="font-semibold text-sm">Profile thing</h2>
               <Input value={contact.name} onChange={(e) => setContact({ ...contact, name: e.target.value })} placeholder="Username" />
               <AvatarField value={contact.avatar} onChange={(v) => setContact({ ...contact, avatar: v })} defaultProvider="instagram" />
               <div className="flex gap-6 text-sm">
@@ -214,6 +222,15 @@ export default function Home() {
                 <label className="flex items-center gap-2">
                   <input type="checkbox" checked={contact.active} onChange={(e) => setContact({ ...contact, active: e.target.checked })} />
                   Active now
+                </label>
+
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={showProfile} onChange={(e) => setShowProfile(e.target.checked)} />
+                  Profile info
+                </label>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={showTimestamps} onChange={(e) => setShowTimestamps(e.target.checked)} />
+                  Timestamps
                 </label>
               </div>
             </div>
@@ -247,21 +264,32 @@ export default function Home() {
                   className="w-full p-2 rounded bg-[#1a1a1d] border border-white/10 text-sm"
                   value={m.text}
                   onChange={(e) => updateMessage(m.id, { text: e.target.value })}
-                  placeholder="Message text"
+                  placeholder="shi you wanna put"
                   rows={2}
                 />
 
                 <div className="grid grid-cols-2 gap-2">
-                  <Input value={m.time} onChange={(e) => updateMessage(m.id, { time: e.target.value })} placeholder={isIg ? "Timestamp (e.g. 10:30 AM)" : "Today at 9:24 PM"} />
+                  <Input value={m.time} onChange={(e) => updateMessage(m.id, { time: e.target.value })} placeholder={isIg ? "time you sent ts" : "Today at 9:24 PM"} />
                   {isIg && m.side === "me" ? (
-                    <label className="flex items-center gap-2 text-sm px-1">
-                      <input type="checkbox" checked={m.seen} onChange={(e) => updateMessage(m.id, { seen: e.target.checked })} />
-                      Show &ldquo;Seen&rdquo;
-                    </label>
+                    <div className="flex items-center gap-2 px-1">
+                      <label className="flex items-center gap-2 text-sm whitespace-nowrap">
+                        <input type="checkbox" checked={m.seen} onChange={(e) => updateMessage(m.id, { seen: e.target.checked })} />
+                        Seen
+                      </label>
+                      {m.seen && (
+                        <Input
+                          className="flex-1"
+                          value={m.seenText}
+                          onChange={(e) => updateMessage(m.id, { seenText: e.target.value })}
+                          placeholder="Seen"
+                        />
+                      )}
+                    </div>
                   ) : (
-                    <Input value={m.name} onChange={(e) => updateMessage(m.id, { name: e.target.value })} placeholder="Author name" />
+                    <Input value={m.name} onChange={(e) => updateMessage(m.id, { name: e.target.value })} placeholder="person who sent" />
                   )}
                 </div>
+                <p className="text-xs text-white/40">*Leave time empty if its like together</p>
 
                 {/* Person editor: avatar for Discord messages, or IG "them" overrides */}
                 {(!isIg || m.side === "them") && (
@@ -276,7 +304,7 @@ export default function Home() {
                         </div>
                       )}
                       <AvatarField value={m.avatar} onChange={(v) => updateMessage(m.id, { avatar: v })} defaultProvider={isIg ? "instagram" : "x"} />
-                      {isIg && <p className="text-xs text-white/40">Leave avatar blank to use the contact&apos;s picture.</p>}
+                      {isIg && <p className="text-xs text-white/40">leave pfp blank if u wanna use teh first image</p>}
                     </div>
                   </details>
                 )}

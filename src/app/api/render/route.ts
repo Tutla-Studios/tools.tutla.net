@@ -13,6 +13,7 @@ interface Message {
   avatar?: string;
   color?: string;
   seen?: boolean;
+  seenText?: string;
 }
 
 interface Contact {
@@ -22,10 +23,18 @@ interface Contact {
   active?: boolean;
 }
 
+interface Options {
+  /** Show the big profile card above the conversation. Default true. */
+  showProfile?: boolean;
+  /** Show timestamps between message groups. Default true. */
+  showTimestamps?: boolean;
+}
+
 interface Payload {
   platform: "instagram" | "discord";
   contact?: Contact;
   messages: Message[];
+  options?: Options;
 }
 
 const esc = (s = "") =>
@@ -102,17 +111,64 @@ function instagramHtml(payload: Payload): string {
   const bigBadge = contact.verified ? verifiedBadge(22) : "";
   const activeLabel = contact.active ? "Active now" : "Active recently";
 
-  const rows = payload.messages
-    .map((m) => {
-      const ts = m.time ? `<div class="ts">${esc(m.time)}</div>` : "";
-      const seen = m.side === "me" && m.seen ? `<div class="seen">Seen</div>` : "";
+  const opts = payload.options ?? {};
+  const showProfile = opts.showProfile !== false;
+  const showTimestamps = opts.showTimestamps !== false;
+
+  // Instagram-style radii: outer corners stay round (20px), the corners where a
+  // bubble meets its neighbour in the same group tighten to 7px.
+  const R = 20;
+  const r = 7;
+  const msgs = payload.messages;
+
+  const rows = msgs
+    .map((m, i) => {
+      const prev = msgs[i - 1];
+      const next = msgs[i + 1];
+      // Consecutive messages from the same side form a visual "group".
+      const firstOfGroup = !prev || prev.side !== m.side;
+      const lastOfGroup = !next || next.side !== m.side;
+
+      // Only show a timestamp at the start of a group (never between grouped
+      // messages), and only when timestamps are enabled and one was provided.
+      const ts =
+        showTimestamps && m.time && firstOfGroup
+          ? `<div class="ts">${esc(m.time)}</div>`
+          : "";
+      // Extra breathing room before a new group — unless a timestamp already
+      // separates it.
+      const gap = firstOfGroup && i > 0 && !ts ? ` style="margin-top:10px"` : "";
+
       if (m.side === "me") {
-        return `${ts}<div class="row me"><div class="bubble me">${esc(m.text)}</div></div>${seen}`;
+        const radius = `border-radius:${R}px ${firstOfGroup ? R : r}px ${lastOfGroup ? R : r}px ${R}px`;
+        // "Seen" hangs off the last message of the group only.
+        const seen =
+          lastOfGroup && m.seen
+            ? `<div class="seen">${esc(m.seenText || "Seen")}</div>`
+            : "";
+        return `${ts}<div class="row me"${gap}><div class="bubble me" style="${radius}">${esc(m.text)}</div></div>${seen}`;
       }
+
+      // Their avatar sits at the bottom of the group; earlier messages get a
+      // same-width spacer so every bubble in the group stays aligned.
       const av = esc(m.avatar || contact.avatar || FALLBACK_AVATAR);
-      return `${ts}<div class="row them"><img class="msg-ava" src="${av}"/><div class="bubble them">${esc(m.text)}</div></div>`;
+      const avatarEl = lastOfGroup
+        ? `<img class="msg-ava" src="${av}"/>`
+        : `<div class="msg-ava-spacer"></div>`;
+      const radius = `border-radius:${firstOfGroup ? R : r}px ${R}px ${R}px ${lastOfGroup ? R : r}px`;
+      return `${ts}<div class="row them"${gap}>${avatarEl}<div class="bubble them" style="${radius}">${esc(m.text)}</div></div>`;
     })
     .join("");
+
+  const profile = showProfile
+    ? `
+    <div class="profile">
+      <img class="pf-ava" src="${avatar}"/>
+      <div class="pf-name">${name}${bigBadge}</div>
+      <div class="pf-sub">${activeLabel} &middot; Instagram</div>
+      <div class="pf-btn">View profile</div>
+    </div>`
+    : "";
 
   return `
   <div class="card ig">
@@ -126,14 +182,7 @@ function instagramHtml(payload: Payload): string {
       </div>
       <div class="tb-icons">${icons.phone}${icons.video}</div>
     </div>
-
-    <div class="profile">
-      <img class="pf-ava" src="${avatar}"/>
-      <div class="pf-name">${name}${bigBadge}</div>
-      <div class="pf-sub">${activeLabel} &middot; Instagram</div>
-      <div class="pf-btn">View profile</div>
-    </div>
-
+${profile}
     <div class="chat">${rows}</div>
 
     <div class="inputbar">
@@ -171,6 +220,7 @@ const IG_CSS = `
   .row.me { justify-content:flex-end; }
   .row.them { justify-content:flex-start; }
   .msg-ava { width:26px; height:26px; border-radius:50%; object-fit:cover; }
+  .msg-ava-spacer { width:26px; flex:none; }
   .bubble { max-width:72%; padding:9px 14px; border-radius:20px; font-size:15px; line-height:19px; word-wrap:break-word; }
   .bubble.them { background:#262626; color:#fff; }
   .bubble.me { background:#4f46f5; color:#fff; }
