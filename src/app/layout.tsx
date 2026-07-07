@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "freakyy ahh",
-  description: "cheese",
+  title: "person above is prolly lesb",
+  description: "no i dont like men (i do)",
 };
 
 export default function RootLayout({
