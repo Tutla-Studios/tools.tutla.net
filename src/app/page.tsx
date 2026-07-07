@@ -1,4 +1,5 @@
 "use client";
+import { Button, Input, Panel, Select } from "@tutla/design";
 import { useState } from "react";
 
 export default function Home() {
@@ -20,39 +21,29 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen bg-[#2b2d31] text-white p-6">
+    <Panel className="min-h-screen bg-[#2b2d31] text-white p-6">
       <h1 className="text-2xl font-bold mb-4">Fake Message Generator</h1>
 
-      <div className="space-y-3 mb-6">
-        <select
-          className="w-full p-2 rounded bg-[#1e1f22]"
-          value={platform}
-          onChange={(e) => setPlatform(e.target.value)}
-        >
-          <option value="discord">Discord</option>
-          <option value="insta">Instagram</option>
-        </select>
-        <input className="w-full p-2 rounded bg-[#1e1f22]" value={name} onChange={e => setName(e.target.value)} placeholder="Name" />
-        <input className="w-full p-2 rounded bg-[#1e1f22]" value={color} onChange={e => setColor(e.target.value)} placeholder="Color" />
-        <input className="w-full p-2 rounded bg-[#1e1f22]" value={time} onChange={e => setTime(e.target.value)} placeholder="Time" />
-        <input className="w-full p-2 rounded bg-[#1e1f22]" value={avatar} onChange={e => setAvatar(e.target.value)} placeholder="Avatar URL" />
-        <textarea className="w-full p-2 rounded bg-[#1e1f22]" value={text} onChange={e => setText(e.target.value)} placeholder="Message text" />
-      </div>
+      
+      <div className="space-y-4 mb-6">
 
-      <button
-        onClick={handleGenerate}
-        className="px-4 py-2 bg-blue-600 rounded hover:bg-blue-700 mb-4"
-      >
-        Generate
-      </button>
+        <Select options={["discord", "insta"]} onChange={(e) => setPlatform(e.target.value)}></Select>
+        <Input className="w-full p-2 rounded bg-[#1e1f22]" value={name} onChange={e => setName(e.target.value)} placeholder="Name" />
+        <Input className="w-full p-2 rounded bg-[#1e1f22]" value={color} onChange={e => setColor(e.target.value)} placeholder="Color" />
+        <Input className="w-full p-2 rounded bg-[#1e1f22]" value={time} onChange={e => setTime(e.target.value)} placeholder="Time" />
+        <Input className="w-full p-2 rounded bg-[#1e1f22]" value={avatar} onChange={e => setAvatar(e.target.value)} placeholder="Avatar URL" />
+        <textarea className="w-full p-2 rounded bg-[#1e1f22]" value={text} onChange={e => setText(e.target.value)} placeholder="Message text" />
+        <Button onClick={handleGenerate}>Generate</Button>
+      </div>
+      
 
       {previewUrl && (
         <>
-          <h2 className="text-xl font-semibold mb-2">Preview</h2>
+          <h2 className="text-xl font-semibold mb-2 mt-2">Preview</h2>
           <img src={previewUrl} alt="preview" className="rounded bg-[#313338] p-4" />
         </>
       )}
-    </div>
+    </Panel>
   );
 }
 // e
