@@ -1,0 +1,34 @@
+# For Coolify's "Docker Compose" build pack (or plain `docker compose up`).
+# No host ports are published: Coolify's proxy reaches the app on its network.
+services:
+  app:
+    build: .
+    image: tools-tutla-net:hardened
+    restart: unless-stopped
+    expose:
+      - "3000"
+    environment:
+      NODE_ENV: production
+      # RENDER_CONCURRENCY: "2"
+      # TRUSTED_IP_HEADER: cf-connecting-ip   # only if origin accepts Cloudflare IPs exclusively
+    read_only: true
+    tmpfs:
+      # Chromium profiles + Next cache. noexec: a dropped miner binary can't run.
+      - /tmp:size=512m,mode=1777,noexec,nosuid,nodev
+      - /app/.next/cache:size=64m,uid=1000,gid=1000,noexec,nosuid,nodev
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    shm_size: 256m
+    cpus: 1.5
+    mem_limit: 1g
+    memswap_limit: 1g
+    pids_limit: 512
+    ulimits:
+      nofile: 4096
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

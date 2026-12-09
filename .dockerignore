@@ -1,0 +1,20 @@
+# secrets — never enter the build context
+.env*
+*.pem
+*.key
+# local state / VCS / tooling
+.git
+.gitignore
+.claude
+.vscode
+node_modules
+.next
+out
+build
+coverage
+*.tsbuildinfo
+npm-debug.log*
+Dockerfile
+docker-compose*.yml
+SECURITY_AUDIT.md
+README.md
