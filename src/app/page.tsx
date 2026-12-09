@@ -27,7 +27,7 @@ interface Contact {
 /** Networks we can resolve a pfp for by username (keyless, via /api/pfp). */
 const PFP_PROVIDERS = [
   { value: "instagram", label: "Instagram" },
-  { value: "titter", label: "twitter" },
+  { value: "x", label: "X / Twitter" },
   { value: "github", label: "GitHub" },
   { value: "youtube", label: "YouTube" },
 ] as const;
