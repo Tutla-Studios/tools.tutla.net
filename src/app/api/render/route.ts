@@ -1,48 +1,48 @@
 import { NextRequest } from "next/server";
-import puppeteer from "puppeteer";
+import { z } from "zod";
+import { esc, pngResponse, renderErrorResponse, renderPng, safeColor, safeImgSrc, wrapDocument } from "@/lib/render";
+import { fetchPublicImage, parseDataImage, toDataUri } from "@/lib/safe-fetch";
+import { parseLocalPfpUrl, resolvePfp } from "@/lib/pfp";
+import { rateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
-type Side = "me" | "them";
+const MAX_BODY_BYTES = 16 * 1024 * 1024; // room for a few uploaded (base64) avatars
+const MAX_DISTINCT_AVATARS = 12;
 
-interface Message {
-  side: Side;
-  text: string;
-  time?: string;
-  name?: string;
-  avatar?: string;
-  color?: string;
-  seen?: boolean;
-  seenText?: string;
-}
+// data: URIs from the upload button can be large; plain URLs can't.
+const avatarField = z.string().max(8 * 1024 * 1024).optional();
+const shortText = z.string().max(100).optional();
 
-interface Contact {
-  name: string;
-  avatar: string;
-  verified?: boolean;
-  active?: boolean;
-}
+const MessageSchema = z.object({
+  side: z.enum(["me", "them"]),
+  text: z.string().max(2000),
+  time: shortText,
+  name: shortText,
+  avatar: avatarField,
+  color: z.string().max(40).optional(),
+  seen: z.boolean().optional(),
+  seenText: shortText,
+});
 
-interface Options {
-  /** Show the big profile card above the conversation. Default true. */
-  showProfile?: boolean;
-  /** Show timestamps between message groups. Default true. */
-  showTimestamps?: boolean;
-}
+const PayloadSchema = z.object({
+  platform: z.enum(["instagram", "discord"]),
+  contact: z
+    .object({
+      name: z.string().max(100),
+      avatar: avatarField.default(""),
+      verified: z.boolean().optional(),
+      active: z.boolean().optional(),
+    })
+    .optional(),
+  messages: z.array(MessageSchema).max(100),
+  options: z
+    .object({ showProfile: z.boolean().optional(), showTimestamps: z.boolean().optional() })
+    .optional(),
+});
 
-interface Payload {
-  platform: "instagram" | "discord";
-  contact?: Contact;
-  messages: Message[];
-  options?: Options;
-}
-
-const esc = (s = "") =>
-  s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+type Payload = z.infer<typeof PayloadSchema>;
 
 // Neutral gray "person" avatar, inlined so a blocked/broken URL never renders
 // as a broken-image icon.
@@ -53,31 +53,46 @@ const FALLBACK_AVATAR =
   ).toString("base64");
 
 /**
- * Fetch an avatar server-side and return it as a data URI so the screenshot is
- * fully self-contained (no flaky network loads, no hotlink/CORS/403 breakage).
- * Anything that isn't a reachable image degrades to the fallback avatar.
+ * Turn an avatar (uploaded data URI, our own /api/pfp link, or a public image
+ * URL) into a verified PNG/JPEG/GIF/WebP data URI. Anything else -> fallback.
+ * Remote URLs go through the SSRF-safe fetcher (public IPs only, no redirects
+ * to internal hosts, size cap, magic-byte check).
  */
-async function inlineAvatar(url: string | undefined, origin: string): Promise<string> {
+async function inlineAvatar(url: string | undefined): Promise<string> {
   if (!url) return FALLBACK_AVATAR;
-  if (url.startsWith("data:")) return url;
-  // Relative avatars (e.g. our own /api/pfp) resolve against the request origin.
-  const abs = url.startsWith("/") ? origin + url : url;
-  try {
-    const res = await fetch(abs, {
-      redirect: "follow",
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Safari/537.36",
-      },
-      signal: AbortSignal.timeout(8000),
-    });
-    const ct = res.headers.get("content-type") || "";
-    if (!res.ok || !ct.startsWith("image/")) return FALLBACK_AVATAR;
-    const buf = Buffer.from(await res.arrayBuffer());
-    return `data:${ct};base64,${buf.toString("base64")}`;
-  } catch {
-    return FALLBACK_AVATAR;
+  if (url.startsWith("data:")) {
+    const img = parseDataImage(url);
+    return img ? toDataUri(img) : FALLBACK_AVATAR;
   }
+  const local = parseLocalPfpUrl(url);
+  if (local) {
+    const img = await resolvePfp(local.platform, local.username);
+    return img ? toDataUri(img) : FALLBACK_AVATAR;
+  }
+  if (url.length > 2048) return FALLBACK_AVATAR;
+  const img = await fetchPublicImage(url);
+  return img ? toDataUri(img) : FALLBACK_AVATAR;
+}
+
+/** Read the request body with a hard size cap (route handlers have none by default). */
+async function readJsonCapped(req: NextRequest, limit: number): Promise<unknown> {
+  const declared = Number(req.headers.get("content-length") || 0);
+  if (declared > limit) throw new RangeError("too large");
+  if (!req.body) throw new SyntaxError("empty body");
+  const reader = req.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel();
+      throw new RangeError("too large");
+    }
+    chunks.push(value);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
 const verifiedBadge = (size = 18) => `
@@ -105,7 +120,7 @@ const icons = {
 
 function instagramHtml(payload: Payload): string {
   const contact = payload.contact ?? { name: "user", avatar: FALLBACK_AVATAR };
-  const avatar = esc(contact.avatar || FALLBACK_AVATAR);
+  const avatar = esc(safeImgSrc(contact.avatar || "", FALLBACK_AVATAR));
   const name = esc(contact.name || "user");
   const badge = contact.verified ? verifiedBadge(18) : "";
   const bigBadge = contact.verified ? verifiedBadge(22) : "";
@@ -151,7 +166,7 @@ function instagramHtml(payload: Payload): string {
 
       // Their avatar sits at the bottom of the group; earlier messages get a
       // same-width spacer so every bubble in the group stays aligned.
-      const av = esc(m.avatar || contact.avatar || FALLBACK_AVATAR);
+      const av = esc(safeImgSrc(m.avatar || contact.avatar || "", FALLBACK_AVATAR));
       const avatarEl = lastOfGroup
         ? `<img class="msg-ava" src="${av}"/>`
         : `<div class="msg-ava-spacer"></div>`;
@@ -234,8 +249,8 @@ function discordHtml(payload: Payload): string {
   const rows = payload.messages
     .map((m) => {
       const name = esc(m.name || "User");
-      const color = esc(m.color || "#ffffff");
-      const avatar = esc(m.avatar || FALLBACK_AVATAR);
+      const color = esc(safeColor(m.color));
+      const avatar = esc(safeImgSrc(m.avatar || "", FALLBACK_AVATAR));
       const time = esc(m.time || "Today at 9:24 PM");
       return `
         <div class="d-msg">
@@ -274,50 +289,53 @@ const DISCORD_CSS = `
 `;
 
 export async function POST(req: NextRequest) {
-  const raw = (await req.json()) as Payload;
-  const origin = new URL(req.url).origin;
+  const limited = rateLimit(req, "render", 15, 60_000);
+  if (limited) return limited;
 
-  // Resolve every avatar to a self-contained data URI up front so the
-  // screenshot never depends on flaky network loads at render time.
+  let raw: unknown;
+  try {
+    raw = await readJsonCapped(req, MAX_BODY_BYTES);
+  } catch (e) {
+    return new Response(e instanceof RangeError ? "Payload too large" : "Invalid JSON", {
+      status: e instanceof RangeError ? 413 : 400,
+    });
+  }
+  const parsed = PayloadSchema.safeParse(raw);
+  if (!parsed.success) return new Response("Invalid payload", { status: 400 });
+  const input = parsed.data;
+
+  // Resolve every distinct avatar once (bounded), so the screenshot is fully
+  // self-contained and a request can't fan out into hundreds of fetches.
+  const resolved = new Map<string, Promise<string>>();
+  const resolve = (url: string | undefined): Promise<string> => {
+    if (!url) return Promise.resolve(FALLBACK_AVATAR);
+    let p = resolved.get(url);
+    if (!p) {
+      p = resolved.size < MAX_DISTINCT_AVATARS ? inlineAvatar(url) : Promise.resolve(FALLBACK_AVATAR);
+      resolved.set(url, p);
+    }
+    return p;
+  };
+
   const payload: Payload = {
-    ...raw,
-    contact: raw.contact
-      ? { ...raw.contact, avatar: await inlineAvatar(raw.contact.avatar, origin) }
-      : undefined,
+    ...input,
+    contact: input.contact ? { ...input.contact, avatar: await resolve(input.contact.avatar) } : undefined,
     messages: await Promise.all(
-      (raw.messages ?? []).map(async (m) => ({
-        ...m,
-        avatar: m.avatar ? await inlineAvatar(m.avatar, origin) : "",
-      }))
+      input.messages.map(async (m) => ({ ...m, avatar: m.avatar ? await resolve(m.avatar) : "" }))
     ),
   };
 
   const isIg = payload.platform === "instagram";
-  const body = isIg ? instagramHtml(payload) : discordHtml(payload);
-  const css = isIg ? IG_CSS : DISCORD_CSS;
-
-  const html = `<!doctype html><html><head><meta charset="utf-8"/><style>
-    * { box-sizing: border-box; }
-    body { margin:0; padding:0; background:transparent; }
-    ${css}
-  </style></head><body>${body}</body></html>`;
-
-  const browser = await puppeteer.launch({
-    headless: true,
-    args: ["--no-sandbox", "--disable-setuid-sandbox"],
-  });
+  const html = wrapDocument(isIg ? IG_CSS : DISCORD_CSS, isIg ? instagramHtml(payload) : discordHtml(payload), "background:transparent;");
 
   try {
-    const page = await browser.newPage();
-    await page.setViewport({ width: 900, height: 700, deviceScaleFactor: 2 });
-    await page.setContent(html, { waitUntil: "networkidle0" });
-    const el = await page.$(".card");
-    const target = el ?? page;
-    const buffer = await target.screenshot({ type: "png", omitBackground: true });
-    return new Response(new Uint8Array(buffer), {
-      headers: { "Content-Type": "image/png" },
+    const png = await renderPng(html, {
+      selector: ".card",
+      viewport: { width: 900, height: 700, deviceScaleFactor: 2 },
+      omitBackground: true,
     });
-  } finally {
-    await browser.close();
+    return pngResponse(png);
+  } catch (err) {
+    return renderErrorResponse(err);
   }
 }
