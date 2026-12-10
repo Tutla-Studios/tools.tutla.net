@@ -1,0 +1,6 @@
+# Coolify's Nixpacks build pack defaults to Node 18, which can't build this app
+# (puppeteer 26, Tailwind 4 and Next's toolchain need Node >= 22.12).
+# Prefer the Dockerfile build pack; this keeps Nixpacks working meanwhile.
+[variables]
+NIXPACKS_NODE_VERSION = "22"
+NEXT_TELEMETRY_DISABLED = "1"

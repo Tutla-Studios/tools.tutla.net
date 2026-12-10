@@ -18,3 +18,5 @@ Dockerfile
 docker-compose*.yml
 SECURITY_AUDIT.md
 README.md
+nixpacks.toml
+.nvmrc

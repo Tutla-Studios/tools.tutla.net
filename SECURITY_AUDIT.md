@@ -128,7 +128,7 @@ Because an attacker had code execution, **as root, inside this app's container**
    - Kill the miner.
    - Check the host for persistence: crontabs (`/etc/cron*`, `crontab -l` for every user), systemd units, `~/.ssh/authorized_keys`, `/etc/ld.so.preload`, unknown binaries in `/tmp`, `/var/tmp` and `/dev/shm`.
    - Rebuild the VPS if the miner ran outside a container.
-2. **Switch the Coolify build pack from Nixpacks to Dockerfile** (or to Docker Compose using `docker-compose.yml`). Without this the app still runs as root with no limits.
+2. **Switch the Coolify build pack from Nixpacks to Dockerfile** (or to Docker Compose using `docker-compose.yml`). Without this the app still runs as root with no limits. (`nixpacks.toml` + `engines` pin Node 22 so Nixpacks builds keep working meanwhile — its default Node 18 can't build the upgraded dependencies.)
    - With the Dockerfile build pack, set the CPU and memory limits in Coolify's *Resource Limits*.
    - Add `--cap-drop=ALL --security-opt=no-new-privileges=true` under *Custom Docker Options*. Check that your Coolify version accepts `--read-only` and `--tmpfs` there; if it doesn't, use the compose build pack instead.
 3. **Next.js 15 reaches end of life on 2027-01-31.** After that date it gets no security patches. Plan the upgrade to Next 16 within the next 7 weeks.
