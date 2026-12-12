@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Tutla Tools">
+<title>Tutla Tools</title>
+<rect x="3" y="3" width="94" height="94" rx="21" fill="#161208" stroke="rgba(205,177,127,0.259)" stroke-width="2"/>
+<path d="M23.23 26.77 L50.23 53.77 L53.77 50.23 L26.77 23.23 Z" fill="#9c9183"/>
+<path d="M21.23 24.77 L25.23 28.77 L28.77 25.23 L24.77 21.23 Z" fill="#d8c599"/>
+<ellipse cx="73" cy="73" rx="7.5" ry="7.5" fill="#91653d"/>
+<path d="M45.4 54.6 L67.4 76.6 L76.6 67.4 L54.6 45.4 Z" fill="#91653d"/>
+<path d="M45.4 52.6 L66.4 73.6 L75.6 64.4 L54.6 43.4 Z" fill="#cdb17f"/>
+<ellipse cx="71" cy="70" rx="6.5" ry="6.5" fill="#cdb17f"/>
+<path d="M58.46 50.81 L57.19 49.54 L51.54 55.19 L52.81 56.46 Z" fill="#241a0d"/>
+<path d="M64.46 56.81 L63.19 55.54 L57.54 61.19 L58.81 62.46 Z" fill="#241a0d"/>
+<path d="M70.46 62.81 L69.19 61.54 L63.54 67.19 L64.81 68.46 Z" fill="#241a0d"/>
+<path d="M33.18 78.18 L65.18 46.18 L58.82 39.82 L26.82 71.82 Z" fill="#91653d"/>
+<ellipse cx="29" cy="76" rx="6.5" ry="6.5" fill="#91653d"/>
+<ellipse cx="67" cy="38" rx="13" ry="13" fill="#91653d"/>
+<path d="M33.18 75.18 L65.18 43.18 L58.82 36.82 L26.82 68.82 Z" fill="#d8c599"/>
+<ellipse cx="29" cy="73" rx="6.5" ry="6.5" fill="#d8c599"/>
+<ellipse cx="67" cy="35" rx="13" ry="13" fill="#d8c599"/>
+<path d="M80.79 27.58 L74.42 21.21 L63.11 32.53 L69.47 38.89 Z" fill="#161208"/>
+<ellipse cx="29" cy="73" rx="2.4" ry="2.4" fill="#241a0d"/>
+</svg>
